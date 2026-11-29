@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { User } from '../types';
 import { motion, AnimatePresence } from 'framer-motion';
-import { auth } from '../firebase';
+import { auth, isFirebaseConfigured } from '../firebase';
 import { 
   signInWithPopup, 
   GoogleAuthProvider, 
@@ -32,6 +32,12 @@ const AuthView: React.FC<AuthViewProps> = ({ onLogin, onKeySelected, isUserLogge
   const { t } = useTranslation(language);
 
   const handleGoogleSignIn = async () => {
+    if (!isFirebaseConfigured) {
+      setAuthError(isRTL
+        ? "מפתח ה-API של Firebase חסר. יש להגדיר VITE_FIREBASE_API_KEY בהגדרות הסביבה (Secrets) ולבנות מחדש."
+        : "Firebase API key is not configured. Please set VITE_FIREBASE_API_KEY in your environment variables / secrets and redeploy.");
+      return;
+    }
     setIsLoading(true);
     setAuthError(null);
     try {
@@ -79,6 +85,12 @@ const AuthView: React.FC<AuthViewProps> = ({ onLogin, onKeySelected, isUserLogge
 
   const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isFirebaseConfigured) {
+      setAuthError(isRTL
+        ? "מפתח ה-API של Firebase חסר. יש להגדיר VITE_FIREBASE_API_KEY בהגדרות הסביבה (Secrets) ולבנות מחדש."
+        : "Firebase API key is not configured. Please set VITE_FIREBASE_API_KEY in your environment variables / secrets and redeploy.");
+      return;
+    }
     setIsLoading(true);
     setAuthError(null);
 

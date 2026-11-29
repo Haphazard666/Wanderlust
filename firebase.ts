@@ -4,8 +4,16 @@ import { initializeFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import firebaseConfig from './firebase-applet-config.json';
 
-// Initialize Firebase
-const app = initializeApp(firebaseConfig);
+const envApiKey = (import.meta as { env?: Record<string, string | undefined> }).env?.VITE_FIREBASE_API_KEY?.trim();
+const resolvedApiKey = envApiKey || firebaseConfig.apiKey || '';
+
+export const isFirebaseConfigured = Boolean(resolvedApiKey);
+
+// Initialize Firebase (use non-empty fallback when unconfigured so the UI can render cleanly)
+const app = initializeApp({
+  ...firebaseConfig,
+  apiKey: resolvedApiKey || 'unconfigured-api-key',
+});
 
 // Initialize Firebase Authentication and get a reference to the service
 export const auth = getAuth(app);

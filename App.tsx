@@ -19,7 +19,7 @@ import { PlaceImage } from './components/PlaceImage';
 import { Logo } from './components/Logo';
 import { Trip, User, ItineraryDay, ItineraryItem, Expense } from './types';
 import { generateTripItinerary, modifyItineraryDay, analyzeDocument, generateTripCoverImage, generateAIImage } from './geminiService';
-import { auth, db, storage, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, storage, handleFirestoreError, OperationType, isFirebaseConfigured } from './firebase';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { collection, doc, setDoc, getDoc, onSnapshot, query, where, deleteDoc, or } from 'firebase/firestore';
 import { ref, uploadBytesResumable, getDownloadURL, uploadString } from 'firebase/storage';
@@ -233,6 +233,11 @@ const App: React.FC = () => {
   };
 
   useEffect(() => {
+    if (!isFirebaseConfigured) {
+      setIsAuthReady(true);
+      setIsInitializing(false);
+      return;
+    }
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       if (firebaseUser) {
         const fallbackUser: User = {

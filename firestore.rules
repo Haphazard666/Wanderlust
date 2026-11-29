@@ -57,7 +57,9 @@ service cloud.firestore {
     }
 
     function isCollaborator() {
-      return isAuthenticated() && request.auth.token.email in resource.data.collaborators;
+      return isAuthenticated() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email in resource.data.collaborators;
     }
 
     function uidUnchanged() {
@@ -76,13 +78,18 @@ service cloud.firestore {
       return !('creatorId' in request.resource.data) || request.resource.data.creatorId == resource.data.creatorId;
     }
 
+    function roleNotModified() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role']);
+    }
+
+    function collaboratorsNotModified() {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(['collaborators']);
+    }
+
     function isAdmin() {
       return isAuthenticated() &&
-        (
-          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
-           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
-          (request.auth.token.email == "yjpecht@gmail.com" && request.auth.token.email_verified == true)
-        );
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
     function hasRequiredFields(fields) {
@@ -103,7 +110,8 @@ service cloud.firestore {
              (!('avatar' in data) || (data.avatar is string && data.avatar.size() < 2000)) &&
              (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup.size() < 50)) &&
              (!('travelStyle' in data) || (data.travelStyle is string && data.travelStyle.size() < 50)) &&
-             (!('bio' in data) || (data.bio is string && data.bio.size() < 2000));
+             (!('bio' in data) || (data.bio is string && data.bio.size() < 2000)) &&
+             (!('role' in data) || (data.role is string && data.role.size() < 50));
     }
 
     function isValidTrip(data) {
@@ -129,20 +137,22 @@ service cloud.firestore {
     }
 
     match /users/{userId} {
-      // Users can only read and write their own profile, admins can read all
+      // Users can only read their own profile, admins can read all
       allow read: if isOwner(userId) || isAdmin();
-      allow create: if isOwner(userId) && isValidUser(request.resource.data) && uidUnchanged();
-      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data) && uidNotModified();
+      // Users cannot set the role field during profile creation
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && uidUnchanged() && !('role' in request.resource.data);
+      // Owners can update their profile without changing role; only admins can modify role
+      allow update: if (isAdmin() || (isOwner(userId) && roleNotModified())) && isValidUser(request.resource.data) && uidNotModified();
       allow delete: if isOwner(userId) || isAdmin();
     }
 
     match /trips/{tripId} {
-      // Creator, collaborators and admins can read trips
+      // Creator, verified collaborators and admins can read trips
       allow read: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isCollaborator() || isAdmin());
       // Only the creator can create trips
       allow create: if isAuthenticated() && isValidTrip(request.resource.data) && creatorIdUnchanged();
-      // Creator, collaborators and admins can update trips
-      allow update: if (isDocOwner() || isCollaborator() || isAdmin()) && isValidTrip(request.resource.data) && creatorIdNotModified();
+      // Creator and admins can update any trip fields; collaborators can update content but not collaborators
+      allow update: if ((isDocOwner() || isAdmin()) || (isCollaborator() && collaboratorsNotModified())) && isValidTrip(request.resource.data) && creatorIdNotModified();
       // Only the creator and admins can delete trips
       allow delete: if isDocOwner() || isAdmin();
     }
