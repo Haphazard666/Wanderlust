@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Fields:
+    //   - id: string (required)
+    //   - email: string (required)
+    //   - firstName: string (required)
+    //   - lastName: string (required)
+    //   - avatar: string (optional)
+    //   - ageGroup: string (optional)
+    //   - interests: list of strings (required)
+    //   - travelStyle: string (optional)
+    //   - bio: string (optional)
+    //
+    // Collection: trips
+    // Document ID: {tripId} (randomly generated)
+    // Fields:
+    //   - id: string (required)
+    //   - creatorId: string (required)
+    //   - creatorAvatar: string (optional)
+    //   - name: string (required)
+    //   - destination: string (required)
+    //   - startDate: string (required)
+    //   - endDate: string (required)
+    //   - budget: string (required)
+    //   - pace: string (required)
+    //   - interests: list of strings (required)
+    //   - itinerary: string (required, JSON)
+    //   - expenses: string (required, JSON)
+    //   - collaborators: list of strings (required)
+    //   - documents: string (required, JSON)
+    //   - customInstructions: string (optional)
+    //   - coverImageUrl: string (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isDocOwner() {
+      return isAuthenticated() && request.auth.uid == resource.data.creatorId;
+    }
+
+    function isCollaborator() {
+      return isAuthenticated() && request.auth.token.email in resource.data.collaborators;
+    }
+
+    function uidUnchanged() {
+      return !('id' in request.resource.data) || request.resource.data.id == request.auth.uid;
+    }
+
+    function uidNotModified() {
+      return !('id' in request.resource.data) || request.resource.data.id == resource.data.id;
+    }
+
+    function creatorIdUnchanged() {
+      return !('creatorId' in request.resource.data) || request.resource.data.creatorId == request.auth.uid;
+    }
+
+    function creatorIdNotModified() {
+      return !('creatorId' in request.resource.data) || request.resource.data.creatorId == resource.data.creatorId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() &&
+        (
+          (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin') ||
+          (request.auth.token.email == "yjpecht@gmail.com" && request.auth.token.email_verified == true)
+        );
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidUser(data) {
+      return hasRequiredFields(['id', 'email', 'firstName', 'lastName', 'interests']) &&
+             data.id is string &&
+             data.email is string && isValidEmail(data.email) &&
+             data.firstName is string && data.firstName.size() > 0 && data.firstName.size() < 100 &&
+             data.lastName is string && data.lastName.size() < 100 &&
+             data.interests is list && data.interests.size() <= 50 &&
+             (!('avatar' in data) || (data.avatar is string && data.avatar.size() < 2000)) &&
+             (!('ageGroup' in data) || (data.ageGroup is string && data.ageGroup.size() < 50)) &&
+             (!('travelStyle' in data) || (data.travelStyle is string && data.travelStyle.size() < 50)) &&
+             (!('bio' in data) || (data.bio is string && data.bio.size() < 2000));
+    }
+
+    function isValidTrip(data) {
+      return hasRequiredFields(['id', 'creatorId', 'name', 'destination', 'startDate', 'endDate', 'budget', 'pace', 'interests', 'itinerary', 'expenses', 'collaborators', 'documents']) &&
+             data.id is string && data.id.size() > 0 && data.id.size() < 100 &&
+             data.creatorId is string && data.creatorId.size() > 0 && data.creatorId.size() < 100 &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 200 &&
+             data.destination is string && data.destination.size() > 0 && data.destination.size() < 200 &&
+             data.startDate is string && data.startDate.size() < 50 &&
+             data.endDate is string && data.endDate.size() < 50 &&
+             data.budget is string && data.budget.size() < 50 &&
+             data.pace is string && data.pace.size() < 50 &&
+             data.interests is list && data.interests.size() <= 50 &&
+             data.itinerary is string && data.itinerary.size() < 1048576 && // 1MB limit for JSON
+             data.expenses is string && data.expenses.size() < 1048576 &&
+             data.collaborators is list && data.collaborators.size() <= 100 &&
+             data.documents is string && data.documents.size() < 1048576 &&
+             (!('creatorAvatar' in data) || (data.creatorAvatar is string && data.creatorAvatar.size() < 2000)) &&
+             (!('customInstructions' in data) || (data.customInstructions is string && data.customInstructions.size() < 5000)) &&
+             (!('coverImageUrl' in data) || (data.coverImageUrl is string && data.coverImageUrl.size() < 2000)) &&
+             (!('travelers' in data) || (data.travelers is number && data.travelers > 0 && data.travelers <= 100)) &&
+             (!('travelerType' in data) || (data.travelerType is string && data.travelerType.size() < 50));
+    }
+
+    match /users/{userId} {
+      // Users can only read and write their own profile, admins can read all
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isOwner(userId) && isValidUser(request.resource.data) && uidUnchanged();
+      allow update: if (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data) && uidNotModified();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    match /trips/{tripId} {
+      // Creator, collaborators and admins can read trips
+      allow read: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isCollaborator() || isAdmin());
+      // Only the creator can create trips
+      allow create: if isAuthenticated() && isValidTrip(request.resource.data) && creatorIdUnchanged();
+      // Creator, collaborators and admins can update trips
+      allow update: if (isDocOwner() || isCollaborator() || isAdmin()) && isValidTrip(request.resource.data) && creatorIdNotModified();
+      // Only the creator and admins can delete trips
+      allow delete: if isDocOwner() || isAdmin();
+    }
+  }
+}

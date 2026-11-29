@@ -1,0 +1,8 @@
+{
+  "name": "Wanderlust - Smart Travel Planner",
+  "description": "An AI-powered travel assistant that generates personalized itineraries, tracks expenses, and provides real-time local recommendations using Gemini 3.",
+  "requestFramePermissions": [
+    "geolocation",
+    "microphone"
+  ]
+}

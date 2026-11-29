@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Heebo:wght@300;400;500;700;800;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Outfit:wght@300;400;500;600;700;800;900&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Outfit", sans-serif;
+  --font-heebo: "Heebo", sans-serif;
+}
+
+@layer base {
+  body {
+    @apply font-sans bg-[#fdfdfc] text-slate-900;
+  }
+  
+  h1, h2, h3, h4, h5, h6 {
+    @apply font-display;
+  }
+}
+
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.glass {
+  @apply bg-white/70 backdrop-blur-xl border border-white/30;
+}
+
+/* Custom Leaflet Markers */
+.custom-marker {
+  @apply border-none bg-transparent flex items-center justify-center;
+}
+
+.leaflet-popup-content-wrapper {
+  @apply rounded-2xl p-1 shadow-xl border border-slate-100;
+}
+
+.leaflet-container {
+  font-family: inherit !important;
+}
